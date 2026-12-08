@@ -59,6 +59,25 @@ The public Apple Music catalog can report a different format from the Windows pl
 If catalog and local-file detection cannot determine the track's format, the device keeps its current format and the app displays **Undetermined**. An audio-quality preference alone does not establish a recording's sample rate. See [ISSUE_FIXES.md](ISSUE_FIXES.md) for reported-issue coverage and remaining validation.
 ## Installation
 
+### Apple Music quality and saved download plans
+
+**Settings > Switching > Apple Music streaming and download quality** provides separate
+Streaming and Download selectors. Open Apple Music's English **Settings > Playback** page
+first. Preview reads the current preferences; Apply changes only the chosen selector and
+verifies both selectors and Lossless audio. Restore undoes the recorded change; Keep verified
+changes accepts it before another change. UI Automation runs in a disposable bounded worker,
+and failures retain recovery evidence. The new C# adapter still needs live validation.
+These settings are quality ceilings and never prove a song's actual encoding.
+
+**Saved download plans** shows durable local intentions, with explicit pause/resume/cancel
+for the plan. These controls do not pause, cancel or delete Apple Music downloads. The
+planner accepts only verified same-account/same-recording evidence, fresh session and network
+facts, non-playing tracks and improvements that do not trade bit depth for sample rate.
+Unknown evidence blocks eligibility; interrupted attempts become Uncertain and never replay.
+Automatic transfer/replacement and account migration are not enabled.
+
+See [the feature parity checklist](APPLEWRAPPER_PARITY.md) for the remaining integrations.
+
 1. Go to the [latest release](https://github.com/jordanmgibson/WindowsLosslessSwitcher/releases/latest).
 2. Download `WindowsLosslessSwitcher-win-x64-Setup.exe` (or the `win-arm64` variant for ARM devices).
 3. Run it. The app starts in the system tray.

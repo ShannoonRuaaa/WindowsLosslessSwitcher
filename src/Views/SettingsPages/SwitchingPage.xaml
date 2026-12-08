@@ -25,6 +25,8 @@
       </StackPanel>
     </Border>
     <TextBlock Margin="0,8,0,0" Text="Playback" Style="{StaticResource Nocturne.Kicker}" TextWrapping="Wrap" />
+    <Button Margin="0,8,0,12" Content="Apple Music streaming and download quality…" Click="OpenAppleMusicQuality" HorizontalAlignment="Left" Style="{StaticResource Nocturne.Button.Ghost}" AutomationProperties.Name="Open Apple Music streaming and download quality controls" />
+    <Button Margin="0,0,0,12" Content="Saved download plans…" Click="OpenDownloadPlans" HorizontalAlignment="Left" Style="{StaticResource Nocturne.Button.Ghost}" AutomationProperties.Name="Open saved download plans" />
     <Border Style="{StaticResource Nocturne.SettingsGroup}">
       <StackPanel>
         <controls:SettingsRow Header="Replay the intro after a format change" Description="Mute while checking the format, then restart at 0:00 after a change.">

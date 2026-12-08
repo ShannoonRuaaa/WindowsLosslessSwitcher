@@ -19,6 +19,27 @@ internal static class DesignVerification
     {
         var output = Path.GetFullPath("artifacts/ui-verification");
         Directory.CreateDirectory(output);
+        // Static fixture only: constructing/measuring this window must never click Read plans
+        // or inspect the user's journal, Apple Music, accounts, network or audio services.
+        var plans = new DownloadPlansWindow();
+        var plansContent = (FrameworkElement)plans.Content;
+        var plansRoot = new Border();
+        plans.Content = plansRoot;
+        plansRoot.Child = plansContent; // Include the window's content margin in the offscreen bitmap.
+        var list = (ListView)plans.FindName("Plans");
+        if (list.ItemsSource is not null) throw new Exception("Download plans were read automatically.");
+        list.ItemsSource = new[]
+        {
+            new DownloadPlanningIntent(Guid.NewGuid(), new("fixture-account", "fixture-library", "12345", "us"),
+                new(DownloadPlanningCodec.Alac, 24, 96000), null, true, DownloadPlanningIntentState.Pending,
+                DateTimeOffset.UnixEpoch.AddDays(1), DateTimeOffset.UnixEpoch.AddDays(1)),
+        };
+        Layout(plansRoot, 760, 500);
+        Render(plansRoot, Path.Combine(output, "download-plans.png"), 1);
+        if (list.Items.Count != 1 || list.ActualWidth < 400) throw new Exception("Download plan fixture did not render.");
+        var planStatus = (TextBlock)plans.FindName("PlanStatus");
+        if (planStatus.ActualHeight <= 0 || planStatus.TransformToAncestor(plansRoot).TransformBounds(new Rect(planStatus.RenderSize)).Bottom > 500)
+            throw new Exception("The local download-plan status is clipped.");
         model.ReplaceDevices([new AudioDeviceInfo("test-dac", "Test DAC", true)]);
         model.UpdateActiveTargetCapabilities(new CurrentTargetDeviceCapabilitiesSnapshot(
             "Test DAC", [new AudioFormatCandidate(44100, 16, 2), new AudioFormatCandidate(96000, 24, 2)]));
@@ -82,10 +103,65 @@ internal static class DesignVerification
         Render(heroRoot, Path.Combine(output, "main.png"), 1);
         Layout(heroRoot, 440, 500);
         Render(heroRoot, Path.Combine(output, "main-compact-200dpi.png"), 2);
+        VerifyNativeSourceReadouts(model, hero, output);
+        VerifyQualityWindow(output);
         hero.AllowCloseAndClose();
         settings.AllowCloseAndClose();
-        Console.WriteLine("PASS: Five settings pages at 760/920 DIP, compact main window, 200% raster output, light/dark/contrast palettes, control bounds and accessibility names.");
+        plans.Close();
+        Console.WriteLine("PASS: Five settings pages at 760/920 DIP, compact main/tray native source readouts, quality window at compact/200% sizes, light/dark/contrast palettes, control bounds and accessibility names. No Apple Music or audio operations were invoked.");
         Console.WriteLine("UI previews: " + output);
+    }
+
+    private static void VerifyNativeSourceReadouts(MainWindowViewModel model, HeroWindow hero, string output)
+    {
+        model.UpdateStatus(new SwitchingStatus("Native queue: 96 kHz", "Test DAC", null, null,
+            new AudioFormatCandidate(48000, 24, 2), null)
+        {
+            NativeQueueRateHz = 96000,
+            NativeQueueConverted = true,
+        });
+        var heroRoot = (FrameworkElement)hero.Content;
+        Layout(heroRoot, 440, 500);
+        var heroSource = (TextBlock)hero.FindName("SourceFormatText");
+        heroSource.GetBindingExpression(TextBlock.TextProperty)!.UpdateTarget();
+        if (heroSource.Text != "96 kHz · depth unknown (converted)")
+            throw new Exception("Main window must show the observed source independently of Windows output.");
+        CheckHorizontalBounds(heroRoot);
+        Render(heroRoot, Path.Combine(output, "main-native-source-200dpi.png"), 2);
+
+        var tray = new TrayFlyoutWindow(model);
+        var trayRoot = (FrameworkElement)tray.Content;
+        Layout(trayRoot, 344, 560);
+        var traySource = (TextBlock)tray.FindName("SourceFormatText");
+        traySource.GetBindingExpression(TextBlock.TextProperty)!.UpdateTarget();
+        if (traySource.Text != heroSource.Text || traySource.ActualWidth <= 0 || traySource.ActualHeight <= 0)
+            throw new Exception("Tray source readout must bind and remain visible at compact width.");
+        CheckHorizontalBounds(trayRoot);
+        Render(trayRoot, Path.Combine(output, "tray-native-source-200dpi.png"), 2);
+        tray.Close();
+    }
+
+    private static void VerifyQualityWindow(string output)
+    {
+        // Construction checks only whether recovery evidence exists. Do not invoke any
+        // button: those explicit user actions start Apple Music preference operations.
+        var quality = new AppleMusicQualityWindow();
+        var root = (FrameworkElement)quality.Content;
+        foreach (var width in new[] { 440d, 540d })
+        {
+            Layout(root, width, 480);
+            CheckHorizontalBounds(root);
+            foreach (var choice in Descendants(root).OfType<ComboBox>())
+            {
+                if (choice.Items.Count != 3 || choice.SelectedItem is null || choice.ActualHeight < 24 ||
+                    string.IsNullOrWhiteSpace(AutomationProperties.GetName(choice)))
+                    throw new Exception("Quality selectors must load all tiers, have a selection and expose an accessible name.");
+            }
+            var apply = (Button)quality.FindName("ApplyButton");
+            if (apply.IsEnabled) throw new Exception("Quality writes must require a preview.");
+            Render(root, Path.Combine(output, $"apple-music-quality-{width}-200dpi.png"), 2);
+        }
+        quality.Close();
     }
 
     private static void Layout(FrameworkElement root, double width, double height)
